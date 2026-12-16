@@ -50,7 +50,7 @@ BarWidget {
   readonly property bool hasMedia: activePlayer !== null && !!(activePlayer.trackTitle || activePlayer.trackArtist)
   readonly property bool playing: activePlayer ? activePlayer.isPlaying : false
   readonly property string title: hasMedia ? (activePlayer.trackTitle || "Без названия") : "YouTube Music"
-  readonly property string artist: hasMedia ? (activePlayer.trackArtist || activePlayer.identity || "") : "Открой YouTube Music"
+  readonly property string artist: hasMedia ? (activePlayer.trackArtist || activePlayer.identity || "") : "Открой YouTube или YouTube Music"
   readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   readonly property color accent: Commons.Color.accent
   readonly property color surface: bar ? bar.background : Commons.Color.background

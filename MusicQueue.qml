@@ -46,7 +46,7 @@ Item {
     readonly property string trackArtist: root.available ? String(root.snapshot.artist || "") : ""
     readonly property string trackArtUrl: root.available ? String(root.snapshot.artUrl || "") : ""
     readonly property string trackAlbum: root.album
-    readonly property string identity: "YouTube Music"
+    readonly property string identity: root.snapshot.source === "youtube" ? "YouTube" : "YouTube Music"
     readonly property bool isPlaying: root.displayPlaying
     readonly property bool canGoNext: root.available && root.snapshot.canNext === true
     readonly property bool canGoPrevious: root.available && root.snapshot.canPrevious === true

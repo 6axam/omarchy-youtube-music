@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 import aiohttp
 
 HERE = Path(__file__).resolve().parent
-PAGE = (HERE / 'page.js').read_text()
+PAGE = (HERE.parent / 'chrome/page.js').read_text() + '\nreadPlayer(__REQUEST__)'
 SOCKET = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}') / 'omarchy-youtube-music.sock'
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'omarchy/youtube-music.json'
 ENDPOINT = 'http://127.0.0.1:9222'
@@ -32,6 +32,7 @@ def is_music(target):
 
 class Bridge:
     def __init__(self, endpoint=ENDPOINT, cache=CACHE):
+        self.native, self.pending, self.seq = None, {}, 0
         self.endpoint, self.cache = endpoint, Path(cache)
         self.state = unavailable()
         self.target = None
@@ -48,7 +49,50 @@ class Bridge:
         except (OSError, ValueError):
             self.pinned_id = '' 
 
+    async def extension(self, reader, writer):
+        if self.native:
+            self.native.close()
+        self.native = writer
+        try:
+            while True:
+                size = int.from_bytes(await reader.readexactly(4), 'little')
+                if not 0 < size <= 8 * 1024 * 1024:
+                    break
+                reply = json.loads(await reader.readexactly(size))
+                future = self.pending.get(reply['seq'])
+                if future and not future.done() and self.native is writer:
+                    future.set_result(reply.get('result'))
+        except (asyncio.IncompleteReadError, OSError, ValueError, TypeError, KeyError):
+            pass
+        finally:
+            if self.native is writer:
+                self.native = None
+                for future in self.pending.values():
+                    if not future.done():
+                        future.set_result(None)
+            writer.close()
+
+    async def ask(self, **message):
+        writer = self.native
+        if not writer:
+            raise ValueError('Chrome disconnected')
+        self.seq += 1
+        seq = self.seq
+        data = json.dumps(dict(message, seq=seq)).encode()
+        future = self.pending[seq] = asyncio.get_running_loop().create_future()
+        try:
+            writer.write(len(data).to_bytes(4, 'little') + data)
+            await writer.drain()
+            reply = await asyncio.wait_for(future, 4)
+            if reply is None:
+                raise ValueError('Chrome tab unavailable')
+            return reply
+        finally:
+            self.pending.pop(seq, None)
+
     async def evaluate(self, target, request):
+        if 'tab' in target:
+            return await self.ask(tab=target['tab'], action=request)
         expression = PAGE.replace('__REQUEST__', json.dumps(request, ensure_ascii=True, allow_nan=False))
         async with self.http.ws_connect(target['webSocketDebuggerUrl'], timeout=aiohttp.ClientWSTimeout(ws_close=2), max_msg_size=4*1024*1024) as ws:
             await ws.send_json({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': expression, 'returnByValue': True, 'awaitPromise': True, 'userGesture': request.get('command') != 'state'}})
@@ -76,9 +120,14 @@ class Bridge:
         # never overwrite a command or explicit source selection.
         async with self.lock:
             try:
-                async with self.http.get(self.endpoint + '/json/list', timeout=aiohttp.ClientTimeout(total=3)) as response:
-                    response.raise_for_status()
-                    targets = [t for t in await response.json(content_type=None) if is_music(t)]
+                if self.native:
+                    targets = [dict(id=f'chrome:{tab}', tab=tab) for tab in await self.ask(list=True)]
+                elif not self.endpoint:
+                    targets = []
+                else:
+                    async with self.http.get(self.endpoint + '/json/list', timeout=aiohttp.ClientTimeout(total=3)) as response:
+                        response.raise_for_status()
+                        targets = [t for t in await response.json(content_type=None) if is_music(t)]
                 async def inspect(t):
                     try:
                         s = await self.evaluate(t, {'command':'state'})
@@ -117,7 +166,7 @@ class Bridge:
 
     def save(self, force=False):
         now = time.monotonic()
-        if not force and (now - self.last_write < 1 or (self.state == self.last_saved and now - self.last_write < 5)):
+        if not force and self.last_saved and self.last_saved.get('sessionId') == self.state.get('sessionId') and (now - self.last_write < 1 or (self.state == self.last_saved and now - self.last_write < 5)):
             return
         self.cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         payload = {**self.state, 'pinnedSessionId':self.pinned_id, 'updatedAt':int(time.time() * 1000)}
@@ -185,7 +234,10 @@ class Bridge:
             line = await asyncio.wait_for(reader.readline(), timeout=5)
             if len(line) > 65536:
                 raise ValueError('Request too large')
-            result = await self.command(json.loads(line))
+            request = json.loads(line)
+            if request == {'command':'native'}:
+                return await self.extension(reader, writer)
+            result = await self.command(request)
         except (ValueError, TypeError, KeyError, json.JSONDecodeError, asyncio.TimeoutError, aiohttp.ClientError, RuntimeError, OSError) as exc:
             result = {'ok':False, 'error':str(exc) if isinstance(exc, ValueError) else 'Request failed'}
         writer.write((json.dumps(result, ensure_ascii=False, allow_nan=False) + '\n').encode())
@@ -216,6 +268,8 @@ async def main():
         except (ConnectionRefusedError, FileNotFoundError):
             SOCKET.unlink(missing_ok=True)
     bridge = Bridge()
+    if os.environ.get('OMARCHY_YTM_NATIVE_ONLY') == '1':
+        bridge.endpoint = None
     async with aiohttp.ClientSession() as bridge.http:
         server = await asyncio.start_unix_server(bridge.handle, str(SOCKET), limit=65537)
         os.chmod(SOCKET, 0o600)

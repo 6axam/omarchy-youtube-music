@@ -2,7 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert');
 const path = require('path');
-const script = fs.readFileSync(path.join(__dirname, '..', 'bridge', 'page.js'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, '..', 'chrome', 'page.js'), 'utf8') + '\nreadPlayer(__REQUEST__)';
 let clicked = null;
 const entries = Array.from({length: 50}, (_, i) => ({playlistPanelVideoRenderer: {
   videoId: `video${i}`, playlistSetVideoId: `set${i}`, title: {runs:[{text:`Song ${i}`}]},
@@ -99,3 +99,23 @@ context.document.location={pathname:'/watch'};
 assert.strictEqual(run({command:'state'}).queue.length,50);
 assert.throws(()=>run({command:'select',index:2,id:album.queue[2].id}),/Queue changed/);
 console.log('album fixtures passed');
+
+const ytVideo = {duration:100, currentTime:5, paused:false, pause(){this.paused=true}};
+context.document.location={hostname:'www.youtube.com',pathname:'/watch',search:'?v=x&list=PLtest'};
+context.document.getElementById=()=>({getVideoData:()=>({video_id:'x',title:'Regular YouTube'}),
+  querySelector:s=>s==='video'?ytVideo:null});
+context.document.querySelectorAll=()=>['x','y'].map(id=>({
+  closest:()=>null,hasAttribute:()=>false,
+  querySelector:s=>s.startsWith('a[')?{href:'https://www.youtube.com/watch?v='+id,click:()=>clicked=id}:{textContent:id}
+}));
+const yt=run({command:'state'});
+assert.strictEqual(yt.source,'youtube');
+assert.strictEqual(yt.currentIndex,0);
+assert.strictEqual(yt.queue.length,2);
+run({command:'select',index:1,id:yt.queue[1].id});
+assert.strictEqual(clicked,'y');
+run({command:'pause'}); assert(ytVideo.paused);
+run({command:'seek',position:42}); assert.strictEqual(ytVideo.currentTime,42);
+context.document.location.search='?v=x';
+assert.strictEqual(run({command:'state'}).queue.length,0);
+console.log('YouTube fixtures passed');

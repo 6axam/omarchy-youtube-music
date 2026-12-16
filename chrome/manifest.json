@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Omarchy YouTube Player",
+  "version": "1.2.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyhP8rrNAuf492wnvOWcxRzPJxyVBKHswrxEe0SIJ28bdXuTubL/FNa//iAUfsy9mbmVMWcY+UY8xyokVtWm3JXWTXDL64U9zEjmAqRObe5UQQ9+vHibtUSlKWRRLjX1HRfpsLKLZZuu/5BfXQvk/mFVVzodLcRZpDGihUk58NKLil+J+TmYB+ytUlceWXSbdGeRqtlH+gzIIpU1PCGNcSPmcUGtGSih14eXoQdNi65mTvzjNTRC/gVGuYS2WHUFA+0ijboyTBYzs7T0q9ctC4dR1lH3TIB+yFNBcE91i3zq/9fgX6dcZMplquPJLTaOJLLbQYcPnVszr0JkS2Rn0zwIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "https://www.youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "\u041f\u0435\u0440\u0435\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u043f\u043b\u0435\u0435\u0440 Omarchy"
+  }
+}

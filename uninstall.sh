@@ -4,6 +4,11 @@ set -euo pipefail
 id=6axam.youtube-music
 unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-youtube-music.service"
 launcher="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-youtube-music/bin/omarchy-youtube-music-browser"
+host="$HOME/.config/google-chrome/NativeMessagingHosts/org.omarchy.youtube_music.json"
+if [[ -f $host && ! -L $host ]] && jq -e --arg path "$HOME/.config/omarchy/plugins/$id/bridge/native.py" '.path == $path and .name == "org.omarchy.youtube_music"' "$host" >/dev/null; then
+  rm -- "$host"
+  echo 'Удали расширение Omarchy YouTube Player на chrome://extensions.'
+fi
 if command -v omarchy >/dev/null && [[ -e $HOME/.config/omarchy/plugins/$id ]]; then
   omarchy plugin disable "$id" || printf '%s\n' 'Could not disable plugin; check Omarchy shell and run: omarchy plugin disable 6axam.youtube-music' >&2
 fi

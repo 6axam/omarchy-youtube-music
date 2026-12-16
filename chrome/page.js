@@ -1,9 +1,63 @@
 /* Evaluated in an existing YouTube Music page; no navigation or playback startup. */
-(() => {
-  const request = __REQUEST__;
+function readPlayer(request) {
   const clean = s => typeof s === 'string' ? s.trim() : '';
   const text = x => clean(typeof x === 'string' ? x : x?.simpleText || x?.runs?.map(r => r.text).join(''));
   const image = x => x?.thumbnails?.at(-1)?.url || '';
+  if (document.location?.hostname && !['music.youtube.com','www.youtube.com'].includes(document.location.hostname))
+    return {available:false};
+  if (document.location?.hostname === 'www.youtube.com') {
+    const player = document.getElementById('movie_player');
+    const media = player?.querySelector('video');
+    if (!media || !['/watch','/live/','/shorts/'].some(p => document.location.pathname === p || (p.endsWith('/') && document.location.pathname.startsWith(p))))
+      return {available:false};
+    const info = player.getVideoData?.() || {};
+    const meta = navigator.mediaSession?.metadata;
+    const videoId = info.video_id || '';
+    const rows = [];
+    const queue = [];
+    if (/[?&]list=/.test(document.location.search)) {
+      for (const row of document.querySelectorAll('ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer')) {
+        if (row.closest('[hidden]')) continue;
+        const link = row.querySelector('a[href*="watch?"]');
+        const id = link?.href?.match(/[?&]v=([^&#]+)/)?.[1];
+        if (!id) continue;
+        const index = queue.length;
+        rows.push(link);
+        queue.push({index, id:'yt:'+index+':'+id, title:clean(row.querySelector('#video-title')?.textContent),
+          artist:clean(row.querySelector('#byline')?.textContent), artUrl:row.querySelector('img')?.src || '',
+          current:row.hasAttribute('selected')});
+      }
+    }
+    let currentIndex = queue.findIndex(item => item.current);
+    if (currentIndex < 0 && videoId) currentIndex = queue.findIndex(item => item.id.endsWith(':'+videoId));
+    queue.forEach((item,i) => item.current = i === currentIndex);
+    const duration = Number.isFinite(media.duration) ? media.duration : 0;
+    const next = player.querySelector('.ytp-next-button');
+    const previous = player.querySelector('.ytp-prev-button');
+    const enabled = b => !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+    const state = {available:true, source:'youtube', title:clean(info.title) || clean(meta?.title) || clean(document.title),
+      artist:clean(info.author) || clean(meta?.artist) || 'YouTube', artUrl:meta?.artwork?.at(-1)?.src || queue[currentIndex]?.artUrl || '',
+      playing:!media.paused && !media.ended, duration, position:media.currentTime || 0,
+      visible:document.visibilityState==='visible', canNext:enabled(next), canPrevious:enabled(previous),
+      canSeek:duration>0, queue, currentIndex, queueTitle:'ПЛЕЙЛИСТ'};
+    if (request.command === 'state') return state;
+    switch (request.command) {
+      case 'playPause': case 'play': case 'pause':
+        if (request.command==='pause' || (request.command==='playPause' && state.playing)) media.pause();
+        else return media.play().then(() => ({ok:true}));
+        break;
+      case 'next': if (!state.canNext) throw Error('Next unavailable'); next.click(); break;
+      case 'previous': if (!state.canPrevious) throw Error('Previous unavailable'); previous.click(); break;
+      case 'seek':
+        if (!duration || !(request.position >= 0 && request.position <= duration)) throw Error('Invalid seek');
+        media.currentTime = request.position; break;
+      case 'select':
+        if (!queue[request.index] || queue[request.index].id !== request.id) throw Error('Queue changed');
+        rows[request.index].click(); break;
+      default: throw Error('Unsupported command');
+    }
+    return {ok:true};
+  }
   const bar = document.querySelector('ytmusic-player-bar');
   const video = document.querySelector('video');
   const queue = document.querySelector('ytmusic-player-queue') || document.querySelector('ytmusic-player-queue-renderer');
@@ -156,4 +210,4 @@
     default: throw new Error('Unknown command');
   }
   return {ok:true};
-})()
+}

@@ -49,11 +49,10 @@ if [[ -e $plugin || -L $plugin ]]; then
     "$repo"|https://github.com/6axam/omarchy-youtube-music|git@github.com:6axam/omarchy-youtube-music.git|git@github.com:6axam/omarchy-youtube-music) ;;
     *) fail "Existing plugin has a different origin ($origin); leaving it untouched: $plugin" ;;
   esac
-  if [[ ${YTM_BROWSER:-} == chrome ]] && ! grep -q CHROME_COMMAND "$plugin/setup-browser.sh"; then
-    omarchy plugin update "$id"
-    grep -q CHROME_COMMAND "$plugin/setup-browser.sh" || fail 'Update the plugin before configuring Chrome.'
+  if [[ ${YTM_BROWSER:-} == chrome ]]; then
+    omarchy plugin update "$id" --yes
+    [[ -f "$plugin/setup-chrome.sh" ]] || fail 'Update the plugin before configuring Chrome.'
   fi
-  printf '%s\n' "Using existing checkout at $plugin; update explicitly with: omarchy plugin update $id"
   omarchy plugin enable "$id" || fail "Could not enable $id."
 else
   omarchy plugin add "$repo" --enable --yes || fail 'Plugin installation failed.'
@@ -64,9 +63,9 @@ if [[ -e $unit || -L $unit ]]; then
 fi
 mkdir -p "$(dirname "$unit")"
 # systemd command quoting: double backslashes/quotes and literal % specifiers.
-/usr/bin/python - "$plugin/bridge/bridge.py" "$unit" <<'PY'
+/usr/bin/python - "$plugin/bridge/bridge.py" "$unit" "${YTM_BROWSER:-opera}" <<'PY'
 import os, sys, tempfile
-script, unit = sys.argv[1:]
+script, unit, browser = sys.argv[1:]
 def quote(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%') + '"'
 content = f'''# Managed by omarchy-youtube-music installer
@@ -77,6 +76,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
+Environment=OMARCHY_YTM_NATIVE_ONLY={int(browser == "chrome")}
 ExecStart=/usr/bin/python {quote(script)}
 Restart=on-failure
 RestartSec=3
@@ -99,6 +99,9 @@ systemctl --user enable --now omarchy-youtube-music.service || fail 'Could not e
 # Reinstalling should load the current bridge and unit as well.
 systemctl --user restart omarchy-youtube-music.service || fail 'Bridge restart failed; inspect: systemctl --user status omarchy-youtube-music.service'
 if [[ ${1:-} == --full ]]; then
+  if [[ ${YTM_BROWSER:-opera} == chrome ]]; then
+    exec bash "$plugin/setup-chrome.sh"
+  fi
   exec bash "$plugin/setup-browser.sh"
 fi
 printf '\n%s\n' 'Installed. Browser access requires an explicit setup step:' \
