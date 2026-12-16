@@ -46,3 +46,31 @@ assert.throws(() => run({command:'select',index:4,id:'wrong'}), /Queue changed/)
 rows.push(row(entries[4].playlistPanelVideoRenderer,'duplicate'));
 assert.throws(() => run({command:'select',index:4,id:state.queue[4].id}), /ambiguous/);
 console.log('page.js fixture passed');
+
+queue.data = {playlistPanelRenderer:{contents:[...entries, {continuationItemRenderer:{}}]}};
+assert.strictEqual(run({command:'state'}).queue.length, 50);
+queue.data = [];
+queue.querySelectorAll = () => [rows[3], rows[6]];
+const fromRows = run({command:'state'});
+assert.strictEqual(fromRows.queue.length, 2);
+assert.strictEqual(fromRows.queue[1].title, 'Song 3');
+run({command:'select',index:1,id:fromRows.queue[1].id});
+assert.strictEqual(clicked, 3);
+const domRow = {
+  querySelector: s => s.includes('.song-title') ? {textContent:'DOM song'} :
+    s.includes('.byline') ? {textContent:'DOM artist'} : null,
+  hasAttribute: s => s === 'selected', click: () => {clicked='dom'}
+};
+queue.querySelectorAll = () => [domRow];
+context.document.getElementById = () => ({getVideoData:()=>({video_id:'abc'})});
+const dom = run({command:'state'});
+assert.strictEqual(dom.currentIndex, 0);
+assert.strictEqual(dom.queue[0].artist,'DOM artist');
+run({command:'select', index:0, id:dom.queue[0].id});
+assert.strictEqual(clicked,'dom');
+queue.querySelectorAll = () => [];
+assert.throws(() => run({command:'select',index:0,id:dom.queue[0].id}), /Queue changed/);
+const query = context.document.querySelector;
+context.document.querySelector = s => s === 'ytmusic-app' ? {store:{getState:()=>({queue:{items:entries}})}} : query(s);
+assert.strictEqual(run({command:'state'}).queue.length,50);
+console.log('queue fallback fixtures passed');

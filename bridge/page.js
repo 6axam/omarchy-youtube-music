@@ -6,16 +6,51 @@
   const image = x => x?.thumbnails?.at(-1)?.url || '';
   const bar = document.querySelector('ytmusic-player-bar');
   const video = document.querySelector('video');
-  const queue = document.querySelector('ytmusic-player-queue');
-  const rows = [...(queue?.querySelectorAll('ytmusic-player-queue-item, ytmusic-player-queue-item-renderer') || [])];
+  const queue = document.querySelector('ytmusic-player-queue') || document.querySelector('ytmusic-player-queue-renderer');
+  const rows = [...(queue?.querySelectorAll('ytmusic-player-queue-item, ytmusic-player-queue-item-renderer, ytmusic-playlist-panel-video-renderer') || [])];
   const metadata = navigator.mediaSession?.metadata;
   const unwrap = x => x?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer || x?.playlistPanelVideoRenderer || x || {};
-  const entries = Array.isArray(queue?.data) ? queue.data.map(unwrap) : [];
   const watch = d => d?.navigationEndpoint?.watchEndpoint || {};
   const videoId = d => d?.videoId || watch(d).videoId || '';
   const setId = d => d?.playlistSetVideoId || watch(d).playlistSetVideoId || '';
+  // Prefer complete models over the visible subset of a virtualized queue.
+  const data = queue?.data ?? queue?.__data?.data;
+  const model = queue?.polymerController?.data;
+  const readList = list => Array.isArray(list)
+    ? list.map(unwrap).filter(d => text(d.title) || videoId(d)) : [];
+  let entries = [];
+  for (const source of [data, data?.contents, data?.items, data?.playlistPanelRenderer?.contents,
+    data?.content?.playlistPanelRenderer?.contents, model, model?.contents, queue?.items]) {
+    entries = readList(source);
+    if (entries.length) break;
+  }
+  if (!entries.length) {
+    try {
+      const app = document.querySelector('ytmusic-app');
+      const store = app?.store || app?.polymerController?.store;
+      entries = readList(store?.getState?.()?.queue?.items);
+    } catch { /* Fall through to rendered rows. */ }
+  }
+  const rowData = row => unwrap(row.data ?? row.polymerController?.data ?? row.__data?.data);
+  const rendered = [];
+  if (!entries.length) {
+    for (const row of rows) {
+      if (row.closest?.('#automix-contents') || row.hidden) continue;
+      const d = rowData(row);
+      const title = text(d.title) || clean(row.querySelector('.song-title, .title, #title')?.textContent);
+      if (!title) continue;
+      const link = row.querySelector('a[href*="watch?"]');
+      const id = videoId(d) || link?.href?.match(/[?&]v=([^&#]+)/)?.[1] || '';
+      const artist = text(d.shortBylineText || d.longBylineText) ||
+        clean(row.querySelector('.byline, .subtitle, #byline')?.textContent);
+      entries.push({...d, title, videoId:id, shortBylineText:artist,
+        selected:d.selected ?? (row.hasAttribute?.('selected') || row.getAttribute?.('aria-current') === 'true'),
+        thumbnail:d.thumbnail || {thumbnails:[{url:row.querySelector('img')?.src}]}});
+      rendered.push(row);
+    }
+  }
   const items = entries.map((d, index) => ({
-    id: `${index}:${setId(d) || videoId(d)}`,
+    id: `${index}:${setId(d) || videoId(d) || JSON.stringify([text(d.title), text(d.shortBylineText)])}`,
     title: text(d.title), artist: text(d.shortBylineText || d.longBylineText),
     artUrl: image(d.thumbnail), current: !!d.selected, index
   }));
@@ -24,7 +59,7 @@
     const endpoint = watch(entry), id = videoId(entry), set = setId(entry);
     if (!id && !set) return null;
     const matches = rows.filter(row => {
-      const d = unwrap(row.data);
+      const d = rowData(row);
       const rEndpoint = watch(d);
       if (set ? setId(d) !== set : videoId(d) !== id) return false;
       if (endpoint.index != null && rEndpoint.index != null && endpoint.index !== rEndpoint.index) return false;
@@ -36,7 +71,7 @@
   const playerId = clean(playerData.video_id);
   const selectedIndex = items.findIndex(item => item.current);
   const matchingIndex = playerId ? entries.findIndex(d => videoId(d) === playerId) : -1;
-  const currentIndex = playerId ? (selectedIndex >= 0 && videoId(entries[selectedIndex]) === playerId ? selectedIndex : matchingIndex) : selectedIndex;
+  const currentIndex = playerId && (matchingIndex >= 0 || videoId(entries[selectedIndex])) ? (selectedIndex >= 0 && videoId(entries[selectedIndex]) === playerId ? selectedIndex : matchingIndex) : selectedIndex;
   const current = items[currentIndex];
   const title = clean(playerData.title) || current?.title || clean(bar?.querySelector('.title')?.textContent) || clean(metadata?.title);
   const artist = clean(playerData.author) || current?.artist || clean(bar?.querySelector('.byline')?.textContent) || clean(metadata?.artist);
@@ -76,7 +111,7 @@
     case 'select': {
       const item = items[request.index];
       if (!item || item.id !== request.id) throw new Error('Queue changed');
-      const row = findRow(entries[request.index]);
+      const row = rendered[request.index] || findRow(entries[request.index]);
       if (!row) throw new Error('Queue row unavailable or ambiguous');
       const target = row.querySelector('ytmusic-play-button-renderer') || row;
       target.click(); break;
