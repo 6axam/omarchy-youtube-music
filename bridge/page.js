@@ -49,8 +49,43 @@
       rendered.push(row);
     }
   }
+  // An album page has its own track list, independent of the playback queue.
+  const albumRows = [];
+  const path = document.location?.pathname || '';
+  const list = document.location?.search?.match(/[?&]list=([^&]+)/)?.[1] || '';
+  const albumPage = /^\/browse\/(MPRE|OLAK)/.test(path) ||
+    (path === '/playlist' && list.startsWith('OLAK'));
+  if (albumPage) {
+    const shelves = document.querySelectorAll('ytmusic-shelf-renderer, ytmusic-playlist-shelf-renderer');
+    for (const shelf of shelves) {
+      if (shelf.closest('[hidden], [aria-hidden="true"], ytmusic-carousel-shelf-renderer')) continue;
+      const tracks = [];
+      for (const row of shelf.querySelectorAll('ytmusic-responsive-list-item-renderer')) {
+        if (row.hidden || row.hasAttribute('disabled')) continue;
+        const raw = rowData(row);
+        const d = raw.musicResponsiveListItemRenderer || raw;
+        const column = i => d.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer?.text;
+        const anchor = row.querySelector('a[href*="watch?"]');
+        const id = d.playlistItemData?.videoId || videoId(d) ||
+          column(0)?.runs?.[0]?.navigationEndpoint?.watchEndpoint?.videoId ||
+          anchor?.href?.match(/[?&]v=([^&#]+)/)?.[1];
+        const title = text(column(0)) || clean(anchor?.textContent) ||
+          clean(row.querySelector('.title, .title-column')?.textContent);
+        const play = row.querySelector('ytmusic-play-button-renderer') || anchor || row.querySelector('ytmusic-item-thumbnail-overlay-renderer');
+        if (!id || !title) continue;
+        const artist = text(column(1)) || clean(row.querySelector('.secondary-flex-columns .flex-column')?.textContent);
+        tracks.push({videoId:id, title, shortBylineText:artist,
+          thumbnail:d.thumbnail?.musicThumbnailRenderer?.thumbnail});
+        albumRows.push(play || row);
+      }
+      if (tracks.length) {
+        entries = tracks;
+        break;
+      }
+    }
+  }
   const items = entries.map((d, index) => ({
-    id: `${index}:${setId(d) || videoId(d) || JSON.stringify([text(d.title), text(d.shortBylineText)])}`,
+    id: `${albumRows.length ? 'album:' : ''}${index}:${setId(d) || videoId(d) || JSON.stringify([text(d.title), text(d.shortBylineText)])}`,
     title: text(d.title), artist: text(d.shortBylineText || d.longBylineText),
     artUrl: image(d.thumbnail), current: !!d.selected, index
   }));
@@ -73,7 +108,8 @@
   const matchingIndex = playerId ? entries.findIndex(d => videoId(d) === playerId) : -1;
   const currentIndex = playerId && (matchingIndex >= 0 || videoId(entries[selectedIndex])) ? (selectedIndex >= 0 && videoId(entries[selectedIndex]) === playerId ? selectedIndex : matchingIndex) : selectedIndex;
   const current = items[currentIndex];
-  const title = clean(playerData.title) || current?.title || clean(bar?.querySelector('.title')?.textContent) || clean(metadata?.title);
+  const title = clean(playerData.title) || current?.title || clean(bar?.querySelector('.title')?.textContent) || clean(metadata?.title) ||
+    (albumRows.length ? clean(document.querySelector('ytmusic-responsive-header-renderer h1, ytmusic-detail-header-renderer .title')?.textContent) || 'Альбом' : '');
   const artist = clean(playerData.author) || current?.artist || clean(bar?.querySelector('.byline')?.textContent) || clean(metadata?.artist);
   // Media Session may lag behind the player while a track is changing.
   const metadataMatches = clean(metadata?.title) === title;
@@ -93,7 +129,7 @@
   const canRepeat = enabled(repeatButton) && bar?.isRepeatButtonDisabled !== true && !!repeatMode;
   const queueId = clean(watch(entries[currentIndex]).playlistId);
   const duration = Number.isFinite(video?.duration) ? video.duration : 0;
-  const state = {available: !!(bar && video && (title || items.length)), source:'youtube-music', title, artist, artUrl: current?.artUrl || (metadataMatches ? metadata?.artwork?.at(-1)?.src : '') || bar?.querySelector('img')?.src || '', playing: !!video && !video.paused && !video.ended, position: Number.isFinite(video?.currentTime) ? video.currentTime : 0, duration, album, currentIndex, queueId, shuffle, repeat, canShuffle, canRepeat, visible: document.visibilityState === 'visible', canNext:enabled(next), canPrevious:enabled(previous), canSeek:!!video && duration > 0, queue:items};
+  const state = {queueTitle: albumRows.length ? 'АЛЬБОМ' : '', available: !!(albumRows.length || (bar && video && (title || items.length))), source:'youtube-music', title, artist, artUrl: current?.artUrl || (metadataMatches ? metadata?.artwork?.at(-1)?.src : '') || bar?.querySelector('img')?.src || '', playing: !!video && !video.paused && !video.ended, position: Number.isFinite(video?.currentTime) ? video.currentTime : 0, duration, album, currentIndex, queueId, shuffle, repeat, canShuffle, canRepeat, visible: document.visibilityState === 'visible', canNext:enabled(next), canPrevious:enabled(previous), canSeek:!!video && duration > 0, queue:items};
   if (!request || request.command === 'state') return state;
   if (!state.available) throw new Error('Music session unavailable');
   switch (request.command) {
@@ -111,6 +147,7 @@
     case 'select': {
       const item = items[request.index];
       if (!item || item.id !== request.id) throw new Error('Queue changed');
+      if (albumRows.length) { albumRows[request.index].click(); break; }
       const row = rendered[request.index] || findRow(entries[request.index]);
       if (!row) throw new Error('Queue row unavailable or ambiguous');
       const target = row.querySelector('ytmusic-play-button-renderer') || row;

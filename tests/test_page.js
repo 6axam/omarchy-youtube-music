@@ -74,3 +74,28 @@ const query = context.document.querySelector;
 context.document.querySelector = s => s === 'ytmusic-app' ? {store:{getState:()=>({queue:{items:entries}})}} : query(s);
 assert.strictEqual(run({command:'state'}).queue.length,50);
 console.log('queue fallback fixtures passed');
+
+const albumTracks = [0,1,2].map(i => ({
+  data:{playlistItemData:{videoId:i===1?'abc':'track'+i},
+        flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{simpleText:'Album song '+i}}}]},
+  hasAttribute:()=>false,
+  querySelector:s=>s==='ytmusic-play-button-renderer'?{click:()=>{clicked='album'+i}}:null
+}));
+context.document.location={pathname:'/browse/MPREb_test'};
+context.document.querySelectorAll=()=>[
+  {closest:()=>true,querySelectorAll:()=>{throw Error('hidden shelf')}},
+  {closest:()=>null,querySelectorAll:()=>albumTracks}
+];
+const album=run({command:'state'});
+assert.strictEqual(album.queueTitle,'АЛЬБОМ');
+assert.strictEqual(album.currentIndex,1);
+assert.strictEqual(album.queue.length,3);
+assert.strictEqual(album.queue[2].title,'Album song 2');
+run({command:'select',index:2,id:album.queue[2].id});
+assert.strictEqual(clicked,'album2');
+context.document.location={pathname:'/playlist',search:'?list=OLAK5uy_test'};
+assert.strictEqual(run({command:'state'}).queue.length,3);
+context.document.location={pathname:'/watch'};
+assert.strictEqual(run({command:'state'}).queue.length,50);
+assert.throws(()=>run({command:'select',index:2,id:album.queue[2].id}),/Queue changed/);
+console.log('album fixtures passed');
