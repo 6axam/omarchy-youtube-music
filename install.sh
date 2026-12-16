@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the plugin and its user service; browser configuration is separate.
+# --full also prepares the optional Opera GX launcher and audio spectrum.
 set -euo pipefail
 id=6axam.youtube-music
 repo=https://github.com/6axam/omarchy-youtube-music.git
@@ -11,14 +11,29 @@ for cmd in omarchy omarchy-shell git systemctl; do
   command -v "$cmd" >/dev/null || fail "Required command not found: $cmd (Omarchy with Quickshell is required)."
 done
 [[ -x /usr/bin/python ]] || fail '/usr/bin/python is required.'
-if ! /usr/bin/python -c 'import aiohttp' 2>/dev/null; then
-  printf '%s\n' 'The bridge needs python-aiohttp. Installing it with omarchy pkg add python-aiohttp.'
+case "${1:-}" in
+  --full)
+    browser=${OPERA_GX_COMMAND:-$(command -v opera-gx || true)}
+    [[ $browser = /* && -x $browser && -f $browser ]] || fail 'Установи Opera GX или укажи абсолютный путь в OPERA_GX_COMMAND.'
+    ;;
+  "") ;;
+  *) fail 'Usage: install.sh [--full]' ;;
+esac
+deps=()
+/usr/bin/python -c 'import aiohttp' 2>/dev/null || deps+=(python-aiohttp)
+if [[ ${1:-} == --full ]] && ! command -v cava >/dev/null; then
+  deps+=(cava)
+fi
+if (( ${#deps[@]} )); then
   if [[ ! -t 0 && -r /dev/tty ]]; then
-    omarchy pkg add python-aiohttp </dev/tty || fail 'Dependency installation failed. Run: omarchy pkg add python-aiohttp'
+    omarchy pkg add "${deps[@]}" </dev/tty
   else
-    omarchy pkg add python-aiohttp || fail 'Dependency installation failed. Run: omarchy pkg add python-aiohttp'
+    omarchy pkg add "${deps[@]}"
   fi
-  /usr/bin/python -c 'import aiohttp' 2>/dev/null || fail 'python-aiohttp is still unavailable to /usr/bin/python.'
+  /usr/bin/python -c 'import aiohttp' || fail 'python-aiohttp is unavailable.'
+  if [[ ${1:-} == --full ]]; then
+    command -v cava >/dev/null || fail 'Cava is unavailable.'
+  fi
 fi
 if [[ -e $plugin || -L $plugin ]]; then
   [[ -d $plugin/.git && ! -L $plugin ]] || fail "Existing plugin path is not this project's git checkout: $plugin"
@@ -72,6 +87,9 @@ systemctl --user daemon-reload || fail 'Could not reload user systemd.'
 systemctl --user enable --now omarchy-youtube-music.service || fail 'Could not enable/start bridge; inspect: systemctl --user status omarchy-youtube-music.service'
 # Reinstalling should load the current bridge and unit as well.
 systemctl --user restart omarchy-youtube-music.service || fail 'Bridge restart failed; inspect: systemctl --user status omarchy-youtube-music.service'
+if [[ ${1:-} == --full ]]; then
+  exec bash "$plugin/setup-browser.sh"
+fi
 printf '\n%s\n' 'Installed. Browser access requires an explicit setup step:' \
   "  bash \"$plugin/setup-browser.sh\"" \
   'The setup prints how to launch your existing Opera GX profile with debugging enabled.'

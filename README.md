@@ -35,27 +35,17 @@
 
 ## Установка
 
-Понадобятся **Omarchy с Quickshell**, **Opera GX** и Python с `aiohttp`. Плагин проверен на Omarchy 4.0.6; установщик при необходимости установит `python-aiohttp` через Omarchy.
-
-**1. Установи плагин и фоновый сервис:**
+Нужны Omarchy с Quickshell, Python и установленная Opera GX. Выполни одну команду в терминале.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/6axam/omarchy-youtube-music/main/install.sh | bash
+bash -c 'script=$(curl -fsSL https://raw.githubusercontent.com/6axam/omarchy-youtube-music/main/install.sh) && bash -c "$script" -- --full'
 ```
 
-**2. Создай отдельный запускатель Opera GX:**
+Скрипт установит недостающие `python-aiohttp` и `cava`, добавит плеер на панель, запустит фоновую службу и создаст отдельный запускатель Opera GX. Если браузер установлен под другим именем, перед запуском задай `OPERA_GX_COMMAND` с абсолютным путём к нему.
 
-```bash
-bash ~/.config/omarchy/plugins/6axam.youtube-music/setup-browser.sh
-```
+**После установки** полностью закрой Opera GX и открой её через запускатель, путь к которому выведет скрипт. Включи трек на YouTube Music. Обычный ярлык браузера останется без изменений.
 
-**3. Закрой Opera GX и открой её командой, которую выведет скрипт.** Затем открой YouTube Music в боковой панели или вкладке и включи трек. Для связи с плеером браузер нужно запускать через созданный запускатель.
-
-Если скрипт не находит Opera GX, укажи абсолютный путь к её исполняемому файлу или запускателю:
-
-```bash
-OPERA_GX_COMMAND=/путь/к/opera-gx bash ~/.config/omarchy/plugins/6axam.youtube-music/setup-browser.sh
-```
+Запускатель включает отладку на `127.0.0.1:9222`. Локальные программы с доступом к этому порту смогут управлять браузером и читать данные вкладок. Используй его только в доверенной среде.
 
 ## Аудиоспектр
 
