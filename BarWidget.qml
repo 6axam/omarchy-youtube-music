@@ -16,7 +16,7 @@ BarWidget {
     for (var i = 0; i < players.length; ++i) {
       var p = players[i]
       var name = String(p.dbusName || "").toLowerCase()
-      if (name.indexOf("chromium") < 0 && name.indexOf("opera") < 0) continue
+      if (!/chromium|chrome|opera/.test(name)) continue
       if (!p.trackTitle && !p.trackArtist) continue
       if (p.isPlaying) return p
       if (!candidate) candidate = p
@@ -50,7 +50,7 @@ BarWidget {
   readonly property bool hasMedia: activePlayer !== null && !!(activePlayer.trackTitle || activePlayer.trackArtist)
   readonly property bool playing: activePlayer ? activePlayer.isPlaying : false
   readonly property string title: hasMedia ? (activePlayer.trackTitle || "Без названия") : "YouTube Music"
-  readonly property string artist: hasMedia ? (activePlayer.trackArtist || activePlayer.identity || "") : "Открой музыку в Opera"
+  readonly property string artist: hasMedia ? (activePlayer.trackArtist || activePlayer.identity || "") : "Открой YouTube Music"
   readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   readonly property color accent: Commons.Color.accent
   readonly property color surface: bar ? bar.background : Commons.Color.background

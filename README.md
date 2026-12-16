@@ -6,12 +6,12 @@
 
 <p align="center">
   Музыка всегда под рукой: компактный плеер в панели Omarchy,<br>
-  синхронизированный с YouTube Music в Opera GX.
+  синхронизированный с YouTube Music в Google Chrome и Opera GX.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Omarchy-Quickshell-8eaea0?style=flat-square" alt="Omarchy · Quickshell">
-  <img src="https://img.shields.io/badge/Browser-Opera%20GX-ec5361?style=flat-square" alt="Opera GX">
+  <img src="https://img.shields.io/badge/Browser-Chrome%20%2B%20Opera%20GX-ec5361?style=flat-square" alt="Chrome и Opera GX">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-718b7f?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -35,15 +35,19 @@
 
 ## Установка
 
-Нужны Omarchy с Quickshell, Python и установленная Opera GX. Выполни одну команду в терминале.
+Нужны Omarchy с Quickshell, Python и Google Chrome или Opera GX. Выполни одну команду в терминале.
 
 ```bash
 bash -c 'script=$(curl -fsSL https://raw.githubusercontent.com/6axam/omarchy-youtube-music/main/install.sh) && bash -c "$script" -- --full'
 ```
 
-Скрипт установит недостающие `python-aiohttp` и `cava`, добавит плеер на панель, запустит фоновую службу и создаст отдельный запускатель Opera GX. Если браузер установлен под другим именем, перед запуском задай `OPERA_GX_COMMAND` с абсолютным путём к нему.
+Скрипт установит зависимости, плеер и фоновую службу. Если установлены оба браузера, по умолчанию выбирается Opera GX. Чтобы явно выбрать **Google Chrome**, используй эту команду вместо предыдущей.
 
-**После установки** полностью закрой Opera GX и открой её через запускатель, путь к которому выведет скрипт. Включи трек на YouTube Music. Обычный ярлык браузера останется без изменений.
+```bash
+YTM_BROWSER=chrome bash -c 'script=$(curl -fsSL https://raw.githubusercontent.com/6axam/omarchy-youtube-music/main/install.sh) && bash -c "$script" -- --full'
+```
+
+Запусти файл, путь к которому напечатает установщик. Chrome откроет YouTube Music в отдельном постоянном профиле. При первом запуске войди в аккаунт. Обычный Chrome можно оставить открытым. Для Opera GX сначала полностью закрой браузер. Одновременно подключается один браузер.
 
 Запускатель включает отладку на `127.0.0.1:9222`. Локальные программы с доступом к этому порту смогут управлять браузером и читать данные вкладок. Используй его только в доверенной среде.
 
@@ -79,7 +83,7 @@ omarchy restart shell
 
 ## Если плеер не видит музыку
 
-1. Убедись, что Opera GX запущена через созданный запускатель и в ней открыта страница YouTube Music.
+1. Убедись, что браузер запущен через созданный запускатель и в нём открыта страница YouTube Music.
 2. Проверь сервис: `systemctl --user status omarchy-youtube-music.service`.
 3. Если открыто несколько сессий, выбери нужную внизу полного плеера.
 

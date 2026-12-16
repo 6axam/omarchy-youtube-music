@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# --full also prepares the optional Opera GX launcher and audio spectrum.
+# --full also prepares the optional browser launcher and audio spectrum.
 set -euo pipefail
 id=6axam.youtube-music
 repo=https://github.com/6axam/omarchy-youtube-music.git
@@ -13,8 +13,15 @@ done
 [[ -x /usr/bin/python ]] || fail '/usr/bin/python is required.'
 case "${1:-}" in
   --full)
-    browser=${OPERA_GX_COMMAND:-$(command -v opera-gx || true)}
-    [[ $browser = /* && -x $browser && -f $browser ]] || fail 'Установи Opera GX или укажи абсолютный путь в OPERA_GX_COMMAND.'
+    if [[ -z ${YTM_BROWSER:-} && -z ${OPERA_GX_COMMAND:-} ]] && ! command -v opera-gx >/dev/null; then
+      export YTM_BROWSER=chrome
+    fi
+    case ${YTM_BROWSER:-opera} in
+      chrome) browser=${CHROME_COMMAND:-$(command -v google-chrome-stable || command -v google-chrome || true)} ;;
+      opera) browser=${OPERA_GX_COMMAND:-$(command -v opera-gx || true)} ;;
+      *) fail 'YTM_BROWSER must be chrome or opera.' ;;
+    esac
+    [[ $browser = /* && -x $browser && -f $browser ]] || fail 'Установи выбранный браузер или задай CHROME_COMMAND либо OPERA_GX_COMMAND.'
     ;;
   "") ;;
   *) fail 'Usage: install.sh [--full]' ;;
@@ -42,6 +49,10 @@ if [[ -e $plugin || -L $plugin ]]; then
     "$repo"|https://github.com/6axam/omarchy-youtube-music|git@github.com:6axam/omarchy-youtube-music.git|git@github.com:6axam/omarchy-youtube-music) ;;
     *) fail "Existing plugin has a different origin ($origin); leaving it untouched: $plugin" ;;
   esac
+  if [[ ${YTM_BROWSER:-} == chrome ]] && ! grep -q CHROME_COMMAND "$plugin/setup-browser.sh"; then
+    omarchy plugin update "$id"
+    grep -q CHROME_COMMAND "$plugin/setup-browser.sh" || fail 'Update the plugin before configuring Chrome.'
+  fi
   printf '%s\n' "Using existing checkout at $plugin; update explicitly with: omarchy plugin update $id"
   omarchy plugin enable "$id" || fail "Could not enable $id."
 else
@@ -92,4 +103,4 @@ if [[ ${1:-} == --full ]]; then
 fi
 printf '\n%s\n' 'Installed. Browser access requires an explicit setup step:' \
   "  bash \"$plugin/setup-browser.sh\"" \
-  'The setup prints how to launch your existing Opera GX profile with debugging enabled.'
+  'The setup prints how to launch the selected browser with debugging enabled.'

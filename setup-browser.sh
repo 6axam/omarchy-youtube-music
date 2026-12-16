@@ -3,8 +3,12 @@
 set -euo pipefail
 target="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-youtube-music/bin/omarchy-youtube-music-browser"
 fail() { printf 'setup-browser: %s\n' "$*" >&2; exit 1; }
-browser=${OPERA_GX_COMMAND:-$(command -v opera-gx || true)}
-[[ -n $browser && $browser = /* && -x $browser ]] || fail 'Cannot find opera-gx. Set OPERA_GX_COMMAND to the absolute path of your existing executable or wrapper.'
+case ${YTM_BROWSER:-opera} in
+  chrome) browser=${CHROME_COMMAND:-$(command -v google-chrome-stable || command -v google-chrome || true)} ;;
+  opera) browser=${OPERA_GX_COMMAND:-$(command -v opera-gx || true)} ;;
+  *) fail 'YTM_BROWSER must be chrome or opera.' ;;
+esac
+[[ $browser = /* && -x $browser && -f $browser ]] || fail 'Cannot find selected browser.'
 [[ $(readlink -f -- "$browser") != "$(readlink -m -- "$target")" ]] || fail 'The browser command resolves to the generated launcher itself.'
 if [[ -e $target || -L $target ]]; then
   [[ -f $target && ! -L $target ]] && grep -qx '# Managed by omarchy-youtube-music installer' "$target" || fail "Refusing to overwrite existing file: $target"
@@ -14,7 +18,12 @@ tmp=$(mktemp "${target}.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 {
   printf '%s\n' '#!/usr/bin/env bash' '# Managed by omarchy-youtube-music installer'
-  printf 'exec %q --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 "$@"\n' "$browser"
+  if [[ ${YTM_BROWSER:-opera} == chrome ]]; then
+    profile="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-youtube-music/chrome-profile"
+    printf 'exec %q --user-data-dir=%q --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 https://music.youtube.com/ "$@"\n' "$browser" "$profile"
+  else
+    printf 'exec %q --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 "$@"\n' "$browser"
+  fi
 } >"$tmp"
 chmod 755 "$tmp"
 mv -f -- "$tmp" "$target"
@@ -32,7 +41,10 @@ PY
 then
   printf '%s\n' 'Warning: 127.0.0.1:9222 is already in use. Identify the listener before using this launcher; it was not stopped.' >&2
 fi
-printf '\n%s\n' "Created launcher: $target" \
-  "It delegates to: $browser" \
-  'Close Opera GX yourself, then launch it with the command above; Chromium may ignore debugging flags if an existing process is still running.' \
-  'Your browser profile and default launcher are unchanged. This exposes browser debugging to local programs.'
+printf '\nЗапускатель: %s\n' "$target"
+if [[ ${YTM_BROWSER:-opera} == chrome ]]; then
+  echo 'Запусти его и войди в YouTube Music в отдельном профиле Chrome.'
+else
+  echo 'Полностью закрой Opera GX и открой её через этот запускатель.'
+fi
+echo 'Локальные программы смогут управлять этим браузером через порт 9222.'
